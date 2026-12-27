@@ -2694,7 +2694,7 @@ pub(crate) async fn keysend(
             }
         };
 
-        let route_params = RouteParameters::from_payment_params_and_value(
+        let route_params = RouteParameters::from_payment_params_and_value_with_rgb(
             PaymentParameters::for_keysend(dest_pubkey, 40, false),
             amt_msat,
             rgb_payment,
@@ -3399,7 +3399,6 @@ pub(crate) async fn maker_execute(
                         base_msat: config.fee_base_msat,
                         proportional_millionths: config.fee_proportional_millionths,
                     },
-                    htlc_maximum_rgb: None,
                 }])
             })
             .collect();
@@ -3873,7 +3872,7 @@ pub(crate) async fn open_channel(
 
         let temporary_channel_id = unlocked_state
             .channel_manager
-            .create_channel(
+            .create_channel_with_rgb(
                 peer_pubkey,
                 payload.capacity_sat,
                 payload.push_msat,

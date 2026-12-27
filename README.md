@@ -20,16 +20,25 @@ it also on other networks.
 Please be careful, this software is early alpha, we do not take any
 responsibility for loss of funds or any other issue you may encounter.
 
-Also note that [rust-lightning] has been changed in order to support RGB
-channels,
-[here](https://github.com/RGB-Tools/rust-lightning/compare/v0.2.2...rgb)
-a comparison with `v0.2.2`, the version we applied the changes to.
+## Compatibility source
+
+This experimental source uses [rust-lightning] 0.2.9 with the RGB changes
+identified by the `rust-lightning` gitlink. The earlier
+[RGB comparison against 0.2.2](https://github.com/RGB-Tools/rust-lightning/compare/v0.2.2...rgb)
+describes upstream history. The node and its `rln-sync` workspace member
+use a common set of immutable Git revisions in `Cargo.toml` and `Cargo.lock`
+for LDK, rgb-lib, rgb-ops and rgb-invoicing. The gitlink must match the LDK
+revision selected by Cargo.
 
 ## Install
 
-Clone the project, including (shallow) submodules:
+The following instructions require those exact source revisions to be
+available. From a checkout of the reviewed node revision, initialize the
+pinned submodule and confirm the locked graph before building:
+
 ```sh
-git clone https://github.com/RGB-Tools/rgb-lightning-node --recurse-submodules --shallow-submodules
+git submodule update --init --checkout -- rust-lightning
+cargo metadata --locked --format-version 1 > /dev/null
 ```
 
 Then, from the project root, install the `rgb-lightning-node` binary by

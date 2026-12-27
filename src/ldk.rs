@@ -110,9 +110,7 @@ use crate::ldk_chain_backend::block_sync::{BitcoindClient, BlockSyncGossipVerifi
 #[cfg(feature = "transaction-sync")]
 use crate::ldk_chain_backend::sync_chain_data;
 #[cfg(feature = "transaction-sync")]
-use crate::ldk_chain_backend::transaction_sync::{
-    IndexerClient, IndexerGossipVerifier, IndexerSyncClient,
-};
+use crate::ldk_chain_backend::transaction_sync::{IndexerClient, IndexerGossipVerifier};
 use crate::ldk_chain_backend::{ChainBackend, ChainSetup, DynBroadcaster, DynFeeEstimator};
 use crate::rgb::{get_rgb_channel_info_optional, RgbLibWalletWrapper};
 use crate::rgb_file_transfer::{
@@ -207,6 +205,11 @@ pub(crate) static LEAVE_COLORED_OPEN_UNFUNDED_ON_NODE: Mutex<Option<PublicKey>> 
 // Test-only: the node with this pubkey funds its colored channels with a TX that sends the channel
 // assets, sealed with the static blinding, to its own address at vout 1 and puts the channel
 // funding output at vout 2, with a single unit of the asset
+// Test-only: if set to a node's pubkey, that node drops outgoing funding_signed messages
+// (sending an ErrorMessage instead) via TestChannelMessageHandler.
+#[cfg(test)]
+pub(crate) static DROP_FUNDING_SIGNED_ON_NODE: Mutex<Option<PublicKey>> = Mutex::new(None);
+
 #[cfg(test)]
 pub(crate) static DIVERT_COLORED_FUNDING_ASSETS_ON_NODE: Mutex<Option<PublicKey>> =
     Mutex::new(None);
@@ -261,7 +264,7 @@ impl BackgroundTasks {
     }
 
     /// Abort the tasks and wait for them to be gone
-    async fn shutdown(&self) {
+    pub(crate) async fn shutdown(&self) {
         let mut tasks = std::mem::take(&mut *self.0.lock().unwrap());
         tasks.shutdown().await;
     }
@@ -620,9 +623,89 @@ pub(crate) type ChainMonitor = chainmonitor::ChainMonitor<
 pub(crate) type PeerGossipSync =
     P2PGossipSync<Arc<NetworkGraph>, Arc<dyn UtxoLookup + Send + Sync>, Arc<FilesystemLogger>>;
 
+#[cfg(not(test))]
+pub(crate) type PeerChannelMessageHandler = Arc<ChannelManager>;
+
+#[cfg(test)]
+pub(crate) type PeerChannelMessageHandler = Arc<TestChannelMessageHandler>;
+
+#[cfg(test)]
+pub(crate) struct TestChannelMessageHandler(pub(crate) Arc<ChannelManager>);
+
+#[cfg(test)]
+impl lightning::ln::msgs::BaseMessageHandler for TestChannelMessageHandler {
+    fn get_and_clear_pending_msg_events(&self) -> Vec<lightning::ln::msgs::MessageSendEvent> {
+        let mut events = self.0.get_and_clear_pending_msg_events();
+        if node_override_matches(&DROP_FUNDING_SIGNED_ON_NODE, self.0.get_our_node_id()) {
+            for event in &mut events {
+                if let lightning::ln::msgs::MessageSendEvent::SendFundingSigned { node_id, msg } = event {
+                    let node_id = *node_id;
+                    let channel_id = msg.channel_id;
+                    *event = lightning::ln::msgs::MessageSendEvent::HandleError {
+                        node_id,
+                        action: lightning::ln::msgs::ErrorAction::SendErrorMessage {
+                            msg: lightning::ln::msgs::ErrorMessage {
+                                channel_id,
+                                data: "TEST: funding_signed dropped".to_owned(),
+                            },
+                        },
+                    };
+                }
+            }
+        }
+        events
+    }
+    fn peer_disconnected(&self, their_node_id: PublicKey) { self.0.peer_disconnected(their_node_id) }
+    fn provided_node_features(&self) -> lightning::types::features::NodeFeatures { self.0.provided_node_features() }
+    fn provided_init_features(&self, their_node_id: PublicKey) -> lightning::types::features::InitFeatures { self.0.provided_init_features(their_node_id) }
+    fn peer_connected(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::Init, inbound: bool) -> Result<(), ()> { self.0.peer_connected(their_node_id, msg, inbound) }
+}
+
+#[cfg(test)]
+impl lightning::ln::msgs::ChannelMessageHandler for TestChannelMessageHandler {
+    fn handle_open_channel(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::OpenChannel) { self.0.handle_open_channel(their_node_id, msg) }
+    fn handle_open_channel_v2(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::OpenChannelV2) { self.0.handle_open_channel_v2(their_node_id, msg) }
+    fn handle_accept_channel(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::AcceptChannel) { self.0.handle_accept_channel(their_node_id, msg) }
+    fn handle_accept_channel_v2(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::AcceptChannelV2) { self.0.handle_accept_channel_v2(their_node_id, msg) }
+    fn handle_funding_created(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::FundingCreated) { self.0.handle_funding_created(their_node_id, msg) }
+    fn handle_funding_signed(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::FundingSigned) { self.0.handle_funding_signed(their_node_id, msg) }
+    fn handle_channel_ready(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::ChannelReady) { self.0.handle_channel_ready(their_node_id, msg) }
+    fn handle_peer_storage(&self, their_node_id: PublicKey, msg: lightning::ln::msgs::PeerStorage) { self.0.handle_peer_storage(their_node_id, msg) }
+    fn handle_peer_storage_retrieval(&self, their_node_id: PublicKey, msg: lightning::ln::msgs::PeerStorageRetrieval) { self.0.handle_peer_storage_retrieval(their_node_id, msg) }
+    fn handle_shutdown(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::Shutdown) { self.0.handle_shutdown(their_node_id, msg) }
+    fn handle_closing_signed(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::ClosingSigned) { self.0.handle_closing_signed(their_node_id, msg) }
+    fn handle_stfu(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::Stfu) { self.0.handle_stfu(their_node_id, msg) }
+    fn handle_splice_init(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::SpliceInit) { self.0.handle_splice_init(their_node_id, msg) }
+    fn handle_splice_ack(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::SpliceAck) { self.0.handle_splice_ack(their_node_id, msg) }
+    fn handle_splice_locked(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::SpliceLocked) { self.0.handle_splice_locked(their_node_id, msg) }
+    fn handle_tx_add_input(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxAddInput) { self.0.handle_tx_add_input(their_node_id, msg) }
+    fn handle_tx_add_output(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxAddOutput) { self.0.handle_tx_add_output(their_node_id, msg) }
+    fn handle_tx_remove_input(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxRemoveInput) { self.0.handle_tx_remove_input(their_node_id, msg) }
+    fn handle_tx_remove_output(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxRemoveOutput) { self.0.handle_tx_remove_output(their_node_id, msg) }
+    fn handle_tx_complete(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxComplete) { self.0.handle_tx_complete(their_node_id, msg) }
+    fn handle_tx_signatures(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxSignatures) { self.0.handle_tx_signatures(their_node_id, msg) }
+    fn handle_tx_init_rbf(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxInitRbf) { self.0.handle_tx_init_rbf(their_node_id, msg) }
+    fn handle_tx_ack_rbf(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxAckRbf) { self.0.handle_tx_ack_rbf(their_node_id, msg) }
+    fn handle_tx_abort(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::TxAbort) { self.0.handle_tx_abort(their_node_id, msg) }
+    fn handle_update_add_htlc(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::UpdateAddHTLC) { self.0.handle_update_add_htlc(their_node_id, msg) }
+    fn handle_update_fulfill_htlc(&self, their_node_id: PublicKey, msg: lightning::ln::msgs::UpdateFulfillHTLC) { self.0.handle_update_fulfill_htlc(their_node_id, msg) }
+    fn handle_update_fail_htlc(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::UpdateFailHTLC) { self.0.handle_update_fail_htlc(their_node_id, msg) }
+    fn handle_update_fail_malformed_htlc(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::UpdateFailMalformedHTLC) { self.0.handle_update_fail_malformed_htlc(their_node_id, msg) }
+    fn handle_commitment_signed(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::CommitmentSigned) { self.0.handle_commitment_signed(their_node_id, msg) }
+    fn handle_commitment_signed_batch(&self, their_node_id: PublicKey, channel_id: ChannelId, batch: Vec<lightning::ln::msgs::CommitmentSigned>) { self.0.handle_commitment_signed_batch(their_node_id, channel_id, batch) }
+    fn handle_revoke_and_ack(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::RevokeAndACK) { self.0.handle_revoke_and_ack(their_node_id, msg) }
+    fn handle_update_fee(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::UpdateFee) { self.0.handle_update_fee(their_node_id, msg) }
+    fn handle_announcement_signatures(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::AnnouncementSignatures) { self.0.handle_announcement_signatures(their_node_id, msg) }
+    fn handle_channel_reestablish(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::ChannelReestablish) { self.0.handle_channel_reestablish(their_node_id, msg) }
+    fn handle_channel_update(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::ChannelUpdate) { self.0.handle_channel_update(their_node_id, msg) }
+    fn handle_error(&self, their_node_id: PublicKey, msg: &lightning::ln::msgs::ErrorMessage) { self.0.handle_error(their_node_id, msg) }
+    fn get_chain_hashes(&self) -> Option<Vec<bitcoin::constants::ChainHash>> { self.0.get_chain_hashes() }
+    fn message_received(&self) { self.0.message_received() }
+}
+
 pub(crate) type PeerManager = LdkPeerManager<
     SocketDescriptor,
-    Arc<ChannelManager>,
+    PeerChannelMessageHandler,
     Arc<PeerGossipSync>,
     Arc<OnionMessenger>,
     Arc<FilesystemLogger>,
@@ -630,6 +713,19 @@ pub(crate) type PeerManager = LdkPeerManager<
     Arc<KeysManager>,
     Arc<ChainMonitor>,
 >;
+
+pub(crate) fn gossip_wake<T: Send + Sync + 'static>(
+    peer_manager: &Arc<T>,
+    process_events: fn(&T),
+) -> Arc<dyn Fn() + Send + Sync> {
+    // The peer manager owns the route handler which installs this callback.
+    let peer_manager = Arc::downgrade(peer_manager);
+    Arc::new(move || {
+        if let Some(peer_manager) = peer_manager.upgrade() {
+            process_events(&peer_manager);
+        }
+    })
+}
 
 pub(crate) type Scorer = ProbabilisticScorer<Arc<NetworkGraph>, Arc<FilesystemLogger>>;
 
@@ -946,9 +1042,9 @@ async fn handle_ldk_events(
                 // with the static blinding the acceptor validates against, and leave only a token
                 // unit on the real 2-of-2 funding output at vout 2. The acceptor hardcodes
                 // funding_vout = 1, so it reads the assets off this output of ours and accepts the
-                // channel, even though its funding output (vout 2) holds none of them. Pairs with
-                // SKIP_COMMITMENT_COLORING_FOR_DIR, which keeps our own (dishonest) node from
-                // panicking when it colors a commitment spending the near-empty funding output.
+                // channel, even though its funding output (vout 2) holds none of them. Below,
+                // we also set local_rgb_amount = 1 in the initiator's pending rgb_info so the
+                // dishonest node colors its own commitment for the 1 unit on vout 2 without panicking.
                 #[cfg(test)]
                 if node_override_matches(
                     &DIVERT_COLORED_FUNDING_ASSETS_ON_NODE,
@@ -1031,6 +1127,13 @@ async fn handle_ldk_events(
                             true,
                         ) {
                             rgb_info.batch_transfer_idx = batch_transfer_idx;
+                            #[cfg(test)]
+                            if node_override_matches(
+                                &DIVERT_COLORED_FUNDING_ASSETS_ON_NODE,
+                                unlocked_state.channel_manager.get_our_node_id(),
+                            ) {
+                                rgb_info.local_rgb_amount = 1;
+                            }
                             write_rgb_channel_info(&info_path, &rgb_info);
                         }
                         (unsigned_psbt, Some(asset_id))
@@ -1891,7 +1994,7 @@ async fn handle_ldk_events(
 
             unlocked_state
                 .channel_manager
-                .forward_intercepted_htlc(
+                .forward_intercepted_htlc_with_rgb(
                     intercept_id,
                     channelmanager::NextHopForward::ShortChannelId(requested_next_hop_scid),
                     outbound_channel.counterparty.node_id,
@@ -2252,6 +2355,7 @@ pub(crate) async fn start_ldk(
 
     // Initialize the chain backend for the requested sync mode
     let handle = tokio::runtime::Handle::current();
+    let background_tasks = BackgroundTasks::default();
     let ChainSetup {
         backend,
         fee_estimator,
@@ -2330,23 +2434,18 @@ pub(crate) async fn start_ldk(
             } else {
                 check_indexer_url(ln_indexer_url, None, bitcoin_network)?
             };
-            let indexer_client = Arc::new(
-                IndexerClient::new(
-                    ln_indexer_url.to_string(),
-                    ln_indexer_protocol.clone(),
-                    handle.clone(),
-                    Arc::clone(&logger),
-                )
-                .map_err(|e| APIError::InvalidIndexer(e.to_string()))?,
-            );
-            let tx_sync = Arc::new(
-                IndexerSyncClient::new(
-                    ln_indexer_url.to_string(),
-                    ln_indexer_protocol,
-                    Arc::clone(&logger),
-                )
-                .map_err(|e| APIError::InvalidIndexer(e.to_string()))?,
-            );
+            let (indexer_client, tx_sync) = IndexerClient::new(
+                ln_indexer_url.to_string(),
+                ln_indexer_protocol,
+                handle.clone(),
+                Arc::clone(&logger),
+                &background_tasks,
+                #[cfg(feature = "electrum")]
+                Arc::default(),
+            )
+            .map_err(|e| APIError::InvalidIndexer(e.to_string()))?;
+            let indexer_client = Arc::new(indexer_client);
+            let tx_sync = Arc::new(tx_sync);
             let initial_best_block = indexer_client
                 .get_best_block()
                 .map_err(|e| APIError::InvalidIndexer(e.to_string()))?;
@@ -2382,7 +2481,7 @@ pub(crate) async fn start_ldk(
     let cur = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap();
-    let keys_manager = Arc::new(KeysManager::new(
+    let keys_manager = Arc::new(KeysManager::with_rgb_store(
         &ldk_seed,
         cur.as_secs(),
         cur.subsec_nanos(),
@@ -2447,67 +2546,6 @@ pub(crate) async fn start_ldk(
         Arc::clone(&keys_manager),
     ));
 
-    // Initialize the ChannelManager
-    let mut user_config = UserConfig::default();
-    user_config
-        .channel_handshake_limits
-        .force_announced_channel_preference = false;
-    user_config
-        .channel_handshake_config
-        .negotiate_anchors_zero_fee_htlc_tx = true;
-    user_config.manually_accept_inbound_channels = true;
-    let manager_file = fs::File::open(ldk_data_dir.join("manager"));
-    // `restarting_node` and `channel_manager_blockhash` are only consumed by the block-sync
-    // restart path
-    #[cfg_attr(not(feature = "block-sync"), allow(unused_variables))]
-    let restarting_node = manager_file.is_ok();
-    #[cfg_attr(not(feature = "block-sync"), allow(unused_variables))]
-    let (channel_manager_blockhash, channel_manager) = {
-        if let Ok(f) = manager_file {
-            let mut channel_monitor_references = Vec::new();
-            for (_, channel_monitor) in channelmonitors.iter() {
-                channel_monitor_references.push(channel_monitor);
-            }
-            let read_args = ChannelManagerReadArgs::new(
-                keys_manager.clone(),
-                keys_manager.clone(),
-                keys_manager.clone(),
-                fee_estimator.clone(),
-                chain_monitor.clone(),
-                broadcaster.clone(),
-                router.clone(),
-                Arc::clone(&message_router),
-                logger.clone(),
-                user_config,
-                channel_monitor_references,
-                ldk_data_dir_path.clone(),
-            );
-            <(BlockHash, ChannelManager)>::read(&mut BufReader::new(f), read_args).unwrap()
-        } else {
-            // We're starting a fresh node.
-            let chain_params = ChainParameters {
-                network,
-                best_block: initial_best_block,
-            };
-            let fresh_channel_manager = channelmanager::ChannelManager::new(
-                fee_estimator.clone(),
-                chain_monitor.clone(),
-                broadcaster.clone(),
-                router.clone(),
-                Arc::clone(&message_router),
-                logger.clone(),
-                keys_manager.clone(),
-                keys_manager.clone(),
-                keys_manager.clone(),
-                user_config,
-                chain_params,
-                cur.as_secs() as u32,
-                ldk_data_dir_path.clone(),
-            );
-            (initial_best_block.block_hash, fresh_channel_manager)
-        }
-    };
-
     // Prepare the RGB wallet
     let witness_version = WitnessVersion::Taproot;
     let mnemonic_str = mnemonic.to_string();
@@ -2563,6 +2601,68 @@ pub(crate) async fn start_ldk(
     // while holding its own locks, so the wallet lock must never be held while calling LDK (the
     // wrapper only holds it for the duration of each wallet call)
     register_rgb_wallet(&ldk_data_dir_path, &rgb_wallet_wrapper.wallet, rgb_online);
+
+    // Initialize the ChannelManager
+    let mut user_config = UserConfig::default();
+    user_config
+        .channel_handshake_limits
+        .force_announced_channel_preference = false;
+    user_config
+        .channel_handshake_config
+        .negotiate_anchors_zero_fee_htlc_tx = true;
+    user_config.manually_accept_inbound_channels = true;
+    let manager_file = fs::File::open(ldk_data_dir.join("manager"));
+    // `restarting_node` and `channel_manager_blockhash` are only consumed by the block-sync
+    // restart path
+    #[cfg_attr(not(feature = "block-sync"), allow(unused_variables))]
+    let restarting_node = manager_file.is_ok();
+    #[cfg_attr(not(feature = "block-sync"), allow(unused_variables))]
+    let (channel_manager_blockhash, channel_manager) = {
+        if let Ok(f) = manager_file {
+            let mut channel_monitor_references = Vec::new();
+            for (_, channel_monitor) in channelmonitors.iter() {
+                channel_monitor_references.push(channel_monitor);
+            }
+            let read_args = ChannelManagerReadArgs::new_with_ldk_data_dir(
+                keys_manager.clone(),
+                keys_manager.clone(),
+                keys_manager.clone(),
+                fee_estimator.clone(),
+                chain_monitor.clone(),
+                broadcaster.clone(),
+                router.clone(),
+                Arc::clone(&message_router),
+                logger.clone(),
+                user_config,
+                channel_monitor_references,
+                ldk_data_dir_path.clone(),
+            );
+            <(BlockHash, ChannelManager)>::read(&mut BufReader::new(f), read_args).unwrap()
+        } else {
+            // We're starting a fresh node.
+            let chain_params = ChainParameters {
+                network,
+                best_block: initial_best_block,
+            };
+            let fresh_channel_manager = channelmanager::ChannelManager::new_with_ldk_data_dir(
+                fee_estimator.clone(),
+                chain_monitor.clone(),
+                broadcaster.clone(),
+                router.clone(),
+                Arc::clone(&message_router),
+                logger.clone(),
+                keys_manager.clone(),
+                keys_manager.clone(),
+                keys_manager.clone(),
+                user_config,
+                chain_params,
+                cur.as_secs() as u32,
+                ldk_data_dir_path.clone(),
+            );
+            (initial_best_block.block_hash, fresh_channel_manager)
+        }
+    };
+
 
     // Initialize the OutputSweeper.
     let txes = Arc::new(Mutex::new(disk::read_output_spender_txes(
@@ -2760,8 +2860,12 @@ pub(crate) async fn start_ldk(
             static_state.max_media_files_per_channel,
         ));
     rgb_file_transfer_handler.cleanup_orphans_from_previous_run();
+    #[cfg(not(test))]
+    let chan_handler = channel_manager.clone();
+    #[cfg(test)]
+    let chan_handler = Arc::new(TestChannelMessageHandler(channel_manager.clone()));
     let lightning_msg_handler = MessageHandler {
-        chan_handler: channel_manager.clone(),
+        chan_handler,
         route_handler: gossip_sync.clone(),
         onion_message_handler: onion_messenger.clone(),
         custom_message_handler: Arc::clone(&rgb_file_transfer_handler),
@@ -2776,10 +2880,7 @@ pub(crate) async fn start_ldk(
     ));
 
     // Install a UTXO lookup in the P2PGossipSync
-    let peer_manager_wake = Arc::new({
-        let peer_manager = Arc::clone(&peer_manager);
-        move || peer_manager.process_events()
-    });
+    let peer_manager_wake = gossip_wake(&peer_manager, PeerManager::process_events);
     let utxo_lookup: Arc<dyn UtxoLookup + Send + Sync> = match &backend {
         #[cfg(feature = "block-sync")]
         ChainBackend::BlockSync { client, .. } => Arc::new(BlockSyncGossipVerifier::new(
@@ -2932,7 +3033,7 @@ pub(crate) async fn start_ldk(
         router: Arc::clone(&router),
         output_sweeper: Arc::clone(&output_sweeper),
         channel_ids_map,
-        background_tasks: BackgroundTasks::default(),
+        background_tasks,
     });
 
     let recent_payments_payment_ids = channel_manager
@@ -3245,3 +3346,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, feature = "transaction-sync", feature = "electrum"))]
+mod transaction_sync_tests;

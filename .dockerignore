@@ -10,6 +10,7 @@
 !regtest.sh
 !rust-lightning/
 !src/
+!rln-sync/
 
 # but still ignore these
 rust-lightning/.git

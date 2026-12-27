@@ -1,0 +1,18 @@
+[package]
+name = "rln-sync"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.94.0"
+license = "MIT"
+publish = false
+
+[features]
+default = ["electrum"]
+electrum = ["dep:electrum-client", "lightning-transaction-sync/electrum"]
+esplora = ["lightning-transaction-sync/esplora-blocking"]
+
+[dependencies]
+bitcoin = "0.32"
+electrum-client = { version = "^0.25", default-features = false, features = ["use-rustls"], optional = true }
+lightning = { version = "=0.2.9", default-features = false, features = ["std"] }
+lightning-transaction-sync = "=0.2.8"

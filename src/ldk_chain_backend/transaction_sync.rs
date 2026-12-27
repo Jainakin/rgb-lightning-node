@@ -1,8 +1,8 @@
 use bitcoin::blockdata::transaction::Transaction;
 use bitcoin::constants::ChainHash;
-use bitcoin::{Script, TxOut, Txid};
+use bitcoin::{TxOut, Txid};
 use lightning::chain::chaininterface::{BroadcasterInterface, ConfirmationTarget, FeeEstimator};
-use lightning::chain::{BestBlock, Confirm, Filter, WatchedOutput};
+use lightning::chain::BestBlock;
 use lightning::log_warn;
 use lightning::routing::utxo::{UtxoFuture, UtxoLookup, UtxoLookupError, UtxoResult};
 use lightning::util::logger::Logger;
@@ -16,16 +16,15 @@ use std::time::Duration;
 #[cfg(feature = "electrum")]
 use {
     bitcoin::consensus::encode,
-    electrum_client::{Client as ElectrumClient, ElectrumApi, Param},
-    lightning_transaction_sync::ElectrumSyncClient,
+    electrum_client::{Client, ElectrumApi, Param},
     std::str::FromStr,
+    std::sync::{Mutex, Weak},
 };
 
 #[cfg(feature = "esplora")]
 use {
     esplora_client::blocking::BlockingClient as EsploraBlockingClient,
-    esplora_client::Builder as EsploraBuilder, lightning_transaction_sync::EsploraSyncClient,
-    std::collections::BTreeMap,
+    esplora_client::Builder as EsploraBuilder, std::collections::BTreeMap,
 };
 
 use crate::disk::FilesystemLogger;
@@ -33,7 +32,25 @@ use crate::ldk::PeerGossipSync;
 
 use super::{default_fee_buckets, fee_from_bucket, store_fee_estimates, MIN_FEERATE};
 
-type Confirmable = Arc<dyn Confirm + Send + Sync>;
+pub(crate) type IndexerSyncClient = rln_sync::IndexerSyncClient<FilesystemLogger>;
+
+// All users of this connection share one request guard, including transaction sync.
+#[cfg(feature = "electrum")]
+struct ElectrumClient {
+    raw: Arc<Client>,
+    requests: Arc<Mutex<()>>,
+}
+
+#[cfg(feature = "electrum")]
+impl ElectrumClient {
+    fn request<T>(
+        &self,
+        call: impl FnOnce(&Client) -> Result<T, electrum_client::Error>,
+    ) -> Result<T, electrum_client::Error> {
+        let _guard = self.requests.lock()?;
+        call(&self.raw)
+    }
+}
 
 enum IndexerBackend {
     #[cfg(feature = "electrum")]
@@ -51,15 +68,9 @@ pub(crate) struct IndexerClient {
 
 pub(crate) struct IndexerGossipVerifier {
     client: Arc<IndexerClient>,
-    gossiper: Arc<PeerGossipSync>,
+    // The synchronizer owns its installed lookup.
+    gossiper: std::sync::Weak<PeerGossipSync>,
     peer_manager_wake: Arc<dyn Fn() + Send + Sync>,
-}
-
-pub(crate) enum IndexerSyncClient {
-    #[cfg(feature = "electrum")]
-    Electrum(ElectrumSyncClient<Arc<FilesystemLogger>>),
-    #[cfg(feature = "esplora")]
-    Esplora(EsploraSyncClient<Arc<FilesystemLogger>>),
 }
 
 // Error for the catch-all arms of the protocol matches below: the `Electrum` and `Esplora` arms
@@ -77,24 +88,31 @@ impl IndexerClient {
         protocol: RgbLibIndexerProtocol,
         handle: tokio::runtime::Handle,
         logger: Arc<FilesystemLogger>,
-    ) -> io::Result<Self> {
+        background_tasks: &crate::ldk::BackgroundTasks,
+        #[cfg(feature = "electrum")] requests: Arc<Mutex<()>>,
+    ) -> io::Result<(Self, IndexerSyncClient)> {
         let fees = Arc::new(default_fee_buckets());
-        let backend = match protocol {
+        let (backend, tx_sync) = match protocol {
             #[cfg(feature = "electrum")]
             RgbLibIndexerProtocol::Electrum => {
-                let client = Arc::new(ElectrumClient::new(&server_url).map_err(|e| {
+                let raw = Arc::new(Client::new(&server_url).map_err(|e| {
                     io::Error::other(format!("failed to connect to electrum server: {e}"))
                 })?);
-                client.server_features().map_err(|e| {
+                let client = Arc::new(ElectrumClient { raw, requests });
+                client.request(|c| c.server_features()).map_err(|e| {
                     io::Error::other(format!("failed to query electrum server features: {e}"))
                 })?;
-                poll_electrum_fee_estimates(
-                    fees.clone(),
-                    client.clone(),
+                let tx_sync = IndexerSyncClient::from_electrum_with_requests(
+                    client.raw.clone(),
                     logger.clone(),
-                    handle.clone(),
-                );
-                IndexerBackend::Electrum(client)
+                    client.requests.clone(),
+                )?;
+                background_tasks.spawn(poll_electrum_fee_estimates(
+                    fees.clone(),
+                    Arc::downgrade(&client),
+                    logger.clone(),
+                ));
+                (IndexerBackend::Electrum(client), tx_sync)
             }
             #[cfg(feature = "esplora")]
             RgbLibIndexerProtocol::Esplora => {
@@ -102,32 +120,39 @@ impl IndexerClient {
                 client.get_tip_hash().map_err(|e| {
                     io::Error::other(format!("failed to connect to esplora server: {e}"))
                 })?;
-                poll_esplora_fee_estimates(
-                    fees.clone(),
-                    client.clone(),
-                    logger.clone(),
-                    handle.clone(),
-                );
-                IndexerBackend::Esplora(client)
+                background_tasks.spawn(poll_esplora_fee_estimates(
+                    Arc::downgrade(&fees),
+                    Arc::downgrade(&client),
+                    Arc::downgrade(&logger),
+                ));
+                (
+                    IndexerBackend::Esplora(client),
+                    IndexerSyncClient::from_esplora_url(server_url, logger.clone()),
+                )
             }
             protocol => return Err(unsupported_protocol(protocol)),
         };
 
-        Ok(Self {
-            backend,
-            fees,
-            handle,
-            logger,
-        })
+        Ok((
+            Self {
+                backend,
+                fees,
+                handle,
+                logger,
+            },
+            tx_sync,
+        ))
     }
 
     pub(crate) fn get_best_block(&self) -> io::Result<BestBlock> {
         match &self.backend {
             #[cfg(feature = "electrum")]
             IndexerBackend::Electrum(client) => {
-                let tip = client.block_headers_subscribe().map_err(|e| {
-                    io::Error::other(format!("failed to fetch electrum tip header: {e}"))
-                })?;
+                let tip = client
+                    .request(|c| c.block_headers_subscribe())
+                    .map_err(|e| {
+                        io::Error::other(format!("failed to fetch electrum tip header: {e}"))
+                    })?;
                 Ok(BestBlock::new(tip.header.block_hash(), tip.height as u32))
             }
             #[cfg(feature = "esplora")]
@@ -158,7 +183,7 @@ impl IndexerClient {
             #[cfg(feature = "electrum")]
             IndexerBackend::Electrum(client) => {
                 let unspents = client
-                    .script_list_unspent(&txout.script_pubkey)
+                    .request(|c| c.script_list_unspent(&txout.script_pubkey))
                     .map_err(|e| {
                         io::Error::other(format!("failed to fetch electrum unspents: {e}"))
                     })?;
@@ -189,7 +214,7 @@ impl IndexerGossipVerifier {
     ) -> Self {
         Self {
             client,
-            gossiper,
+            gossiper: Arc::downgrade(&gossiper),
             peer_manager_wake,
         }
     }
@@ -197,10 +222,13 @@ impl IndexerGossipVerifier {
 
 impl UtxoLookup for IndexerGossipVerifier {
     fn get_utxo(&self, _chain_hash: &ChainHash, short_channel_id: u64) -> UtxoResult {
+        // Only an admitted lookup keeps the synchronizer alive through resolution.
+        let Some(gossiper) = self.gossiper.upgrade() else {
+            return UtxoResult::Sync(Err(UtxoLookupError::UnknownTx));
+        };
         let result = UtxoFuture::new();
         let future = result.clone();
         let client = self.client.clone();
-        let gossiper = self.gossiper.clone();
         let peer_manager_wake = self.peer_manager_wake.clone();
         self.client.handle.spawn(async move {
             let lookup = tokio::task::spawn_blocking(move || {
@@ -220,9 +248,12 @@ impl UtxoLookup for IndexerGossipVerifier {
                 let funding = match &client.backend {
                     #[cfg(feature = "electrum")]
                     IndexerBackend::Electrum(c) => {
-                        match electrum_txid_from_pos(c, height as usize, tx_index)
-                            .and_then(|txid| Ok((txid, c.transaction_get(&txid)?)))
-                        {
+                        match c
+                            .request(|raw| electrum_txid_from_pos(raw, height as usize, tx_index))
+                            .and_then(|txid| {
+                                c.request(|raw| raw.transaction_get(&txid))
+                                    .map(|tx| (txid, tx))
+                            }) {
                             Ok((txid, tx)) => {
                                 tx.output.get(vout).cloned().map(|txout| (txid, txout))
                             }
@@ -266,9 +297,12 @@ impl UtxoLookup for IndexerGossipVerifier {
     }
 }
 
+#[cfg(all(test, feature = "electrum"))]
+mod gossip_tests;
+
 #[cfg(feature = "electrum")]
 fn electrum_txid_from_pos(
-    client: &ElectrumClient,
+    client: &Client,
     height: usize,
     tx_pos: usize,
 ) -> Result<Txid, electrum_client::Error> {
@@ -289,65 +323,6 @@ fn electrum_txid_from_pos(
         .ok_or_else(|| electrum_client::Error::InvalidResponse(value.clone()))?;
 
     Txid::from_str(&txid).map_err(|_| electrum_client::Error::InvalidResponse(value))
-}
-
-impl IndexerSyncClient {
-    pub(crate) fn new(
-        server_url: String,
-        protocol: RgbLibIndexerProtocol,
-        logger: Arc<FilesystemLogger>,
-    ) -> io::Result<Self> {
-        match protocol {
-            #[cfg(feature = "electrum")]
-            RgbLibIndexerProtocol::Electrum => {
-                let client = ElectrumSyncClient::new(server_url, logger).map_err(|e| {
-                    io::Error::other(format!("failed to initialize electrum sync client: {e}"))
-                })?;
-                Ok(Self::Electrum(client))
-            }
-            #[cfg(feature = "esplora")]
-            RgbLibIndexerProtocol::Esplora => {
-                Ok(Self::Esplora(EsploraSyncClient::new(server_url, logger)))
-            }
-            protocol => Err(unsupported_protocol(protocol)),
-        }
-    }
-
-    pub(crate) fn sync(
-        &self,
-        confirmables: Vec<Confirmable>,
-    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        match self {
-            #[cfg(feature = "electrum")]
-            Self::Electrum(client) => client
-                .sync(confirmables)
-                .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { Box::new(e) }),
-            #[cfg(feature = "esplora")]
-            Self::Esplora(client) => client
-                .sync(confirmables)
-                .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { Box::new(e) }),
-        }
-    }
-}
-
-impl Filter for IndexerSyncClient {
-    fn register_tx(&self, txid: &Txid, script_pubkey: &Script) {
-        match self {
-            #[cfg(feature = "electrum")]
-            Self::Electrum(client) => client.register_tx(txid, script_pubkey),
-            #[cfg(feature = "esplora")]
-            Self::Esplora(client) => client.register_tx(txid, script_pubkey),
-        }
-    }
-
-    fn register_output(&self, output: WatchedOutput) {
-        match self {
-            #[cfg(feature = "electrum")]
-            Self::Electrum(client) => client.register_output(output),
-            #[cfg(feature = "esplora")]
-            Self::Esplora(client) => client.register_output(output),
-        }
-    }
 }
 
 impl FeeEstimator for IndexerClient {
@@ -371,7 +346,7 @@ impl BroadcasterInterface for IndexerClient {
                     let res = tokio::task::spawn_blocking(move || {
                         let mut last_error = None;
                         for tx in txs {
-                            if let Err(e) = client.transaction_broadcast_raw(&tx) {
+                            if let Err(e) = client.request(|c| c.transaction_broadcast_raw(&tx)) {
                                 last_error = Some(e.to_string());
                             }
                         }
@@ -439,71 +414,124 @@ impl BroadcasterInterface for IndexerClient {
 }
 
 #[cfg(feature = "electrum")]
-fn poll_electrum_fee_estimates(
+async fn poll_electrum_fee_estimates(
     fees: Arc<HashMap<ConfirmationTarget, AtomicU32>>,
-    client: Arc<ElectrumClient>,
+    client: Weak<ElectrumClient>,
     logger: Arc<FilesystemLogger>,
-    handle: tokio::runtime::Handle,
 ) {
-    handle.spawn(async move {
-        loop {
-            let res = tokio::task::spawn_blocking({
+    loop {
+        let Some(client) = client.upgrade() else {
+            return;
+        };
+        // Await each blocking call separately. Shutdown during one estimate
+        // must not leave a detached worker starting the remaining requests.
+        let res = async {
+            let mut rates = [0.0; 4];
+            for (rate, target) in rates.iter_mut().zip([144, 18, 6, 2]) {
                 let client = client.clone();
-                move || {
-                    Ok::<_, electrum_client::Error>((
-                        client.estimate_fee(144)?,
-                        client.estimate_fee(18)?,
-                        client.estimate_fee(6)?,
-                        client.estimate_fee(2)?,
-                    ))
-                }
-            })
-            .await;
-
-            match res {
-                Ok(Ok((background, normal, high_prio, very_high_prio))) => {
-                    let background_estimate = fee_rate_from_btc_per_kb(background, MIN_FEERATE);
-                    let normal_estimate = fee_rate_from_btc_per_kb(normal, 2000);
-                    let high_prio_estimate = fee_rate_from_btc_per_kb(high_prio, 5000);
-                    let very_high_prio_estimate = fee_rate_from_btc_per_kb(very_high_prio, 50000);
-
-                    store_fee_estimates(
-                        &fees,
-                        background_estimate,
-                        normal_estimate,
-                        high_prio_estimate,
-                        very_high_prio_estimate,
-                        MIN_FEERATE,
-                    );
-                }
-                Ok(Err(e)) => {
-                    log_warn!(logger, "Error getting fee estimate from electrum: {}", e);
-                }
-                Err(e) => {
-                    log_warn!(logger, "Error polling electrum fee estimates: {}", e);
+                // A blocking worker can outlive this future while queued for the RPC turn.
+                // Claim this estimate only after acquiring the shared request mutex.
+                let permit = Arc::new(());
+                let ticket = Arc::downgrade(&permit);
+                let estimate = tokio::task::spawn_blocking(move || {
+                    client.request(|c| {
+                        let Some(_claim) = ticket.upgrade() else {
+                            return Ok(None);
+                        };
+                        c.estimate_fee(target, None).map(Some)
+                    })
+                })
+                .await?;
+                drop(permit);
+                match estimate {
+                    Ok(Some(value)) => *rate = value,
+                    Ok(None) => return Ok(Ok(None)),
+                    Err(error) => return Ok::<_, tokio::task::JoinError>(Err(error)),
                 }
             }
-
-            tokio::time::sleep(Duration::from_secs(60)).await;
+            Ok(Ok(Some(rates)))
         }
-    });
+        .await;
+        drop(client);
+
+        match res {
+            Ok(Ok(None)) => return,
+            Ok(Ok(Some([background, normal, high_prio, very_high_prio]))) => {
+                let background_estimate = fee_rate_from_btc_per_kb(background, MIN_FEERATE);
+                let normal_estimate = fee_rate_from_btc_per_kb(normal, 2000);
+                let high_prio_estimate = fee_rate_from_btc_per_kb(high_prio, 5000);
+                let very_high_prio_estimate = fee_rate_from_btc_per_kb(very_high_prio, 50000);
+
+                store_fee_estimates(
+                    &fees,
+                    background_estimate,
+                    normal_estimate,
+                    high_prio_estimate,
+                    very_high_prio_estimate,
+                    MIN_FEERATE,
+                );
+            }
+            Ok(Err(e)) => {
+                log_warn!(logger, "Error getting fee estimate from electrum: {}", e);
+            }
+            Err(e) => {
+                log_warn!(logger, "Error polling electrum fee estimates: {}", e);
+            }
+        }
+
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    }
 }
 
-#[cfg(feature = "esplora")]
-fn poll_esplora_fee_estimates(
-    fees: Arc<HashMap<ConfirmationTarget, AtomicU32>>,
-    client: Arc<EsploraBlockingClient>,
-    logger: Arc<FilesystemLogger>,
-    handle: tokio::runtime::Handle,
-) {
-    handle.spawn(async move {
-        loop {
-            let res = tokio::task::spawn_blocking({
-                let client = client.clone();
-                move || client.get_fee_estimates()
-            })
-            .await;
+#[cfg(all(test, feature = "esplora"))]
+mod esplora_fee_tests;
 
+#[cfg(feature = "esplora")]
+async fn poll_esplora_fee_estimates(
+    fees: std::sync::Weak<HashMap<ConfirmationTarget, AtomicU32>>,
+    client: std::sync::Weak<EsploraBlockingClient>,
+    logger: std::sync::Weak<FilesystemLogger>,
+) {
+    // JoinSet shutdown drops this future. A queued blocking job must still claim a
+    // live poller and client before dispatch, even if the indexer itself survives.
+    let live = Arc::new(());
+    loop {
+        // esplora-client 0.12 backs off from 256 ms, doubling per retry. Keep
+        // that wait cancellable instead of letting get_fee_estimates retry in
+        // an already running blocking task. Only the fee request uses this copy.
+        let mut delay = Duration::from_millis(256);
+        let mut retries = 0;
+        let res = loop {
+            let request = tokio::task::spawn_blocking({
+                let client = client.clone();
+                let live = Arc::downgrade(&live);
+                move || {
+                    let client = client.upgrade()?;
+                    let mut attempt = (*client).clone();
+                    let limit = std::mem::take(&mut attempt.max_retries);
+                    let _claim = live.upgrade()?;
+                    Some((attempt.get_fee_estimates(), limit))
+                }
+            });
+            match request.await {
+                Ok(None) => return,
+                Ok(Some((Err(esplora_client::Error::HttpResponse { status, .. }), limit)))
+                    if retries < limit
+                        && esplora_client::RETRYABLE_ERROR_CODES.contains(&status) =>
+                {
+                    tokio::time::sleep(delay).await;
+                    delay *= 2;
+                    retries += 1;
+                }
+                Ok(Some((result, _))) => break Ok(result),
+                Err(e) => break Err(e),
+            }
+        };
+
+        {
+            let (Some(fees), Some(logger)) = (fees.upgrade(), logger.upgrade()) else {
+                return;
+            };
             match res {
                 Ok(Ok(estimate_map)) => {
                     let estimate_map =
@@ -529,10 +557,9 @@ fn poll_esplora_fee_estimates(
                 }
                 Err(e) => log_warn!(logger, "Error polling esplora fee estimates: {}", e),
             }
-
-            tokio::time::sleep(Duration::from_secs(60)).await;
         }
-    });
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    }
 }
 
 #[cfg(feature = "esplora")]
@@ -581,4 +608,36 @@ fn fee_rate_from_btc_per_kb(feerate_btc_per_kb: f64, default: u32) -> u32 {
         (feerate_btc_per_kb * 100_000_000.0 / 4.0).round() as u32,
         MIN_FEERATE,
     )
+}
+
+#[cfg(all(test, feature = "electrum"))]
+#[test]
+fn released_electrum_client_ends_fee_polling_without_a_request_or_retry() {
+    use futures::FutureExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let logger = Arc::new(FilesystemLogger::new(dir.path().to_owned()));
+    let poller = poll_electrum_fee_estimates(
+        Arc::new(default_fee_buckets()),
+        std::sync::Weak::<ElectrumClient>::new(),
+        logger,
+    );
+    assert_eq!(poller.now_or_never(), Some(()));
+}
+
+// Construct the real poller independently of the initial feature request so the
+// test can own the request mutex before the first estimate is scheduled.
+#[cfg(all(test, feature = "electrum"))]
+pub(crate) async fn electrum_poller_for_test(
+    raw: Arc<Client>,
+    requests: Arc<Mutex<()>>,
+    logger: Arc<FilesystemLogger>,
+) {
+    let client = Arc::new(ElectrumClient { raw, requests });
+    poll_electrum_fee_estimates(
+        Arc::new(default_fee_buckets()),
+        Arc::downgrade(&client),
+        logger,
+    )
+    .await;
 }

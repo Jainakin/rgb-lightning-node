@@ -18,8 +18,7 @@ use lazy_static::lazy_static;
 use lightning::chain::transaction::TransactionData;
 #[cfg(all(feature = "transaction-sync", feature = "electrum"))]
 use lightning::chain::{Confirm, Filter};
-use lightning::ln::channelmanager::DROP_FUNDING_SIGNED_ON_NODE;
-use lightning::rgb_utils::{RgbInfo, SKIP_COMMITMENT_COLORING_FOR_DIR};
+use lightning::rgb_utils::RgbInfo;
 use lightning_invoice::Bolt11Invoice;
 #[cfg(all(feature = "transaction-sync", feature = "electrum"))]
 use lightning_transaction_sync::ElectrumSyncClient;
@@ -48,7 +47,8 @@ use crate::disk::FilesystemLogger;
 use crate::disk::LDK_LOGS_FILE;
 use crate::error::APIErrorResponse;
 use crate::ldk::{
-    DEFER_PAYMENT_CLAIMABLE_ON_NODE, DIVERT_COLORED_FUNDING_ASSETS_ON_NODE, FEE_RATE,
+    DEFER_PAYMENT_CLAIMABLE_ON_NODE, DIVERT_COLORED_FUNDING_ASSETS_ON_NODE,
+    DROP_FUNDING_SIGNED_ON_NODE, FEE_RATE,
     FORCE_FUNDING_INFLATION_RIGHT_ON_NODE, FORCE_PUSH_ASSET_AMOUNT_ON_NODE,
     HELD_PAYMENT_CLAIMABLE_COUNT, HOLD_PAYMENT_CLAIMABLE_ON_NODE, IGNORE_INBOUND_CHANNELS_ON_NODE,
     INJECT_FAKE_CONSIGNMENT_ON_VANILLA_OPEN_ON_NODE, LEAVE_COLORED_OPEN_UNFUNDED_ON_NODE,

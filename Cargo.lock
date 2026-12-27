@@ -639,7 +639,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "97455296f4f798250eaa5f7aa51fc34298a72fb661784b4c52c190d730ad04f7"
 dependencies = [
  "bdk_core",
- "electrum-client 0.25.2",
+ "electrum-client",
 ]
 
 [[package]]
@@ -1650,23 +1650,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "electrum-client"
-version = "0.24.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5059f13888a90486e7268bbce59b175f5f76b1c55e5b9c568ceaa42d2b8507c"
-dependencies = [
- "bitcoin",
- "byteorder",
- "libc",
- "log",
- "rustls 0.23.48",
- "serde",
- "serde_json",
- "webpki-roots 0.25.4",
- "winapi",
 ]
 
 [[package]]
@@ -2795,16 +2778,17 @@ dependencies = [
 
 [[package]]
 name = "lightning"
-version = "0.2.2"
+version = "0.2.9"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bech32 0.11.1",
  "bitcoin",
  "dnssec-prover",
- "futures",
+ "futures-executor",
  "hashbrown 0.13.2",
  "libm",
  "lightning-invoice",
- "lightning-macros 0.2.1",
+ "lightning-macros",
  "lightning-types",
  "musig2",
  "possiblyrandom",
@@ -2816,7 +2800,8 @@ dependencies = [
 
 [[package]]
 name = "lightning-background-processor"
-version = "0.2.0"
+version = "0.2.3"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bitcoin",
  "bitcoin-io",
@@ -2830,8 +2815,7 @@ dependencies = [
 [[package]]
 name = "lightning-block-sync"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee5069846b07a62aaecdaf25233e067bc69f245b7c8fd00cc9c217053221f875"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bitcoin",
  "chunked_transfer",
@@ -2842,7 +2826,8 @@ dependencies = [
 
 [[package]]
 name = "lightning-dns-resolver"
-version = "0.3.0"
+version = "0.3.1"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "dnssec-prover",
  "lightning",
@@ -2852,7 +2837,8 @@ dependencies = [
 
 [[package]]
 name = "lightning-invoice"
-version = "0.34.0"
+version = "0.34.9"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bech32 0.11.1",
  "bitcoin",
@@ -2863,13 +2849,14 @@ dependencies = [
 
 [[package]]
 name = "lightning-liquidity"
-version = "0.2.0"
+version = "0.2.9"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bitcoin",
  "chrono",
  "lightning",
  "lightning-invoice",
- "lightning-macros 0.2.1",
+ "lightning-macros",
  "lightning-types",
  "serde",
  "serde_json",
@@ -2878,17 +2865,7 @@ dependencies = [
 [[package]]
 name = "lightning-macros"
 version = "0.2.1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "lightning-macros"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4c717494cdc2c8bb85bee7113031248f5f6c64f8802b33c1c9e2d98e594aa71"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2898,8 +2875,7 @@ dependencies = [
 [[package]]
 name = "lightning-net-tokio"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8055737e3d2d06240a3fdf10e26b2716110fcea90011a0839e8e82fc6e58ff5e"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bitcoin",
  "lightning",
@@ -2908,7 +2884,8 @@ dependencies = [
 
 [[package]]
 name = "lightning-persister"
-version = "0.2.0"
+version = "0.2.8"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bitcoin",
  "lightning",
@@ -2918,7 +2895,8 @@ dependencies = [
 
 [[package]]
 name = "lightning-rapid-gossip-sync"
-version = "0.2.0"
+version = "0.2.3"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bitcoin",
  "bitcoin-io",
@@ -2928,18 +2906,20 @@ dependencies = [
 
 [[package]]
 name = "lightning-transaction-sync"
-version = "0.2.1"
+version = "0.2.8"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bitcoin",
- "electrum-client 0.24.1",
+ "electrum-client",
  "esplora-client",
  "lightning",
- "lightning-macros 0.2.1",
+ "lightning-macros",
 ]
 
 [[package]]
 name = "lightning-types"
-version = "0.3.1"
+version = "0.3.9"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "bitcoin",
 ]
@@ -3538,7 +3518,8 @@ dependencies = [
 
 [[package]]
 name = "possiblyrandom"
-version = "0.2.0"
+version = "0.2.1"
+source = "git+https://github.com/Jainakin/rgb-compat-rust-lightning?rev=ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e#ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e"
 dependencies = [
  "getrandom 0.2.17",
 ]
@@ -4066,8 +4047,7 @@ dependencies = [
 [[package]]
 name = "rgb-invoicing"
 version = "0.11.2-rc.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9caf7238b7f5437d19bcfaaea387ba15832e9dd1b23a198498dedffff983116"
+source = "git+https://github.com/Jainakin/rgb-compat-rgb-ops?rev=9834bf64d607e689dc2e82c654ea29c6456bab1c#9834bf64d607e689dc2e82c654ea29c6456bab1c"
 dependencies = [
  "amplify",
  "amplify_derive",
@@ -4087,8 +4067,7 @@ dependencies = [
 [[package]]
 name = "rgb-lib"
 version = "0.3.0-beta.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fbd0f4029c401ae437014b7a81c74d98e9bd6e8b5ad24669448d385ac718046"
+source = "git+https://github.com/Jainakin/rgb-compat-rgb-lib?rev=6b901e2de6f8297d4a12c7a8e2fa7328a9642479#6b901e2de6f8297d4a12c7a8e2fa7328a9642479"
 dependencies = [
  "amplify",
  "amplify_apfloat",
@@ -4139,8 +4118,7 @@ dependencies = [
 [[package]]
 name = "rgb-lib-migration"
 version = "0.3.0-beta.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fff6f8adf61d73481348856ce993ebef9c72840f53b9265ca7e8660411afaf52"
+source = "git+https://github.com/Jainakin/rgb-compat-rgb-lib?rev=6b901e2de6f8297d4a12c7a8e2fa7328a9642479#6b901e2de6f8297d4a12c7a8e2fa7328a9642479"
 dependencies = [
  "sea-orm-migration",
  "tokio",
@@ -4162,7 +4140,7 @@ dependencies = [
  "chrono",
  "clap",
  "dircmp",
- "electrum-client 0.24.1",
+ "electrum-client",
  "esplora-client",
  "futures",
  "hex-conservative 0.3.2",
@@ -4173,7 +4151,7 @@ dependencies = [
  "lightning-block-sync",
  "lightning-dns-resolver",
  "lightning-invoice",
- "lightning-macros 0.2.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "lightning-macros",
  "lightning-net-tokio",
  "lightning-persister",
  "lightning-rapid-gossip-sync",
@@ -4183,6 +4161,7 @@ dependencies = [
  "regex",
  "reqwest 0.12.28",
  "rgb-lib",
+ "rln-sync",
  "scrypt 0.11.0",
  "serde",
  "serde_json",
@@ -4205,15 +4184,14 @@ dependencies = [
 [[package]]
 name = "rgb-ops"
 version = "0.11.2-rc.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d189cd8b1e316256a9d8763bfb1a648cfb058ffbc23d91993b436c6596125a5d"
+source = "git+https://github.com/Jainakin/rgb-compat-rgb-ops?rev=9834bf64d607e689dc2e82c654ea29c6456bab1c#9834bf64d607e689dc2e82c654ea29c6456bab1c"
 dependencies = [
  "amplify",
  "amplify_derive",
  "amplify_num",
  "amplify_syn",
  "bitcoincore-rpc",
- "electrum-client 0.25.2",
+ "electrum-client",
  "esplora-client",
  "getrandom 0.3.4",
  "jiff",
@@ -4329,6 +4307,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4dd4211456b4172d7e44261920c25acf07367c4f04bb5f5d54fc21b090d9b159"
 dependencies = [
  "digest 0.11.3",
+]
+
+[[package]]
+name = "rln-sync"
+version = "0.1.0"
+dependencies = [
+ "bitcoin",
+ "electrum-client",
+ "lightning",
+ "lightning-transaction-sync",
 ]
 
 [[package]]

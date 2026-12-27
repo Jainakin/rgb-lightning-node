@@ -32,26 +32,6 @@ fn take_color_panics() -> Vec<String> {
     std::mem::take(&mut *COLOR_PANICS.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-// Clears the global on drop, so a panic mid-test cannot leak it into the rest of the test binary
-struct SkipColoringGuard;
-
-impl SkipColoringGuard {
-    fn set(ldk_data_dir_substring: &str) -> Self {
-        *SKIP_COMMITMENT_COLORING_FOR_DIR
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(ldk_data_dir_substring.to_string());
-        Self
-    }
-}
-
-impl Drop for SkipColoringGuard {
-    fn drop(&mut self) {
-        *SKIP_COMMITMENT_COLORING_FOR_DIR
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-    }
-}
-
 // The acceptor stores a channel's RGB accounting under the temporary channel ID in its LDK data
 // dir. Returns the asset amount it credited to the counterparty, if it accepted a channel at all
 fn credited_remote_amount(node_test_dir: &str) -> Option<u64> {
@@ -116,10 +96,6 @@ async fn diverted_funding_assets() {
     // the attacker is a modified node: it diverts the channel assets to its own output...
     let _divert_guard =
         NodeOverrideGuard::set(&DIVERT_COLORED_FUNDING_ASSETS_ON_NODE, &attacker_pubkey);
-    // ...and doesn't honestly color its own commitments, so it doesn't panic on the near-empty
-    // funding output (a real attacker runs arbitrary code; this models that minimally). Keyed on
-    // the attacker's own data dir, so a panic recorded below can only be the victim's
-    let _skip_guard = SkipColoringGuard::set(&attacker_dir);
 
     // `open_channel_raw` just sends the request and returns, unlike `open_channel`, which would
     // wait for a channel that never becomes usable here
