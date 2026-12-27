@@ -107,19 +107,19 @@ tracing-test = "0.2.5"
 rgb-invoicing = { git = "https://github.com/Jainakin/rgb-ops", rev = "9834bf64d607e689dc2e82c654ea29c6456bab1c" }
 rgb-ops = { git = "https://github.com/Jainakin/rgb-ops", rev = "9834bf64d607e689dc2e82c654ea29c6456bab1c" }
 rgb-lib = { git = "https://github.com/Jainakin/rgb-lib", rev = "6b901e2de6f8297d4a12c7a8e2fa7328a9642479" }
-lightning = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-background-processor = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-block-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-dns-resolver = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-invoice = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-liquidity = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-macros = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-net-tokio = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-persister = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-rapid-gossip-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-transaction-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-lightning-types = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
-possiblyrandom = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "3103075287fd394af59001613cb744187a3ee59c" }
+lightning = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-background-processor = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-block-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-dns-resolver = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-invoice = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-liquidity = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-macros = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-net-tokio = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-persister = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-rapid-gossip-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-transaction-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+lightning-types = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
+possiblyrandom = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "e4604e858b0c0b897728b01926645bbb13e54970" }
 
 [lints.rust.unexpected_cfgs]
 level = "allow"
