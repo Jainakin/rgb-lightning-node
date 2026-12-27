@@ -104,22 +104,22 @@ serial_test = "3.1.1"
 tracing-test = "0.2.5"
 
 [patch.crates-io]
-rgb-invoicing = { git = "https://github.com/Jainakin/rgb-compat-rgb-ops", rev = "9834bf64d607e689dc2e82c654ea29c6456bab1c" }
-rgb-ops = { git = "https://github.com/Jainakin/rgb-compat-rgb-ops", rev = "9834bf64d607e689dc2e82c654ea29c6456bab1c" }
-rgb-lib = { git = "https://github.com/Jainakin/rgb-compat-rgb-lib", rev = "6b901e2de6f8297d4a12c7a8e2fa7328a9642479" }
-lightning = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-background-processor = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-block-sync = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-dns-resolver = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-invoice = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-liquidity = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-macros = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-net-tokio = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-persister = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-rapid-gossip-sync = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-transaction-sync = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-lightning-types = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
-possiblyrandom = { git = "https://github.com/Jainakin/rgb-compat-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+rgb-invoicing = { git = "https://github.com/Jainakin/rgb-ops", rev = "9834bf64d607e689dc2e82c654ea29c6456bab1c" }
+rgb-ops = { git = "https://github.com/Jainakin/rgb-ops", rev = "9834bf64d607e689dc2e82c654ea29c6456bab1c" }
+rgb-lib = { git = "https://github.com/Jainakin/rgb-lib", rev = "6b901e2de6f8297d4a12c7a8e2fa7328a9642479" }
+lightning = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-background-processor = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-block-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-dns-resolver = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-invoice = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-liquidity = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-macros = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-net-tokio = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-persister = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-rapid-gossip-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-transaction-sync = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+lightning-types = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
+possiblyrandom = { git = "https://github.com/Jainakin/utexo-rust-lightning", rev = "ed946ce0cfa0c7eed3058fe85739c93c1e3ec37e" }
 
 [lints.rust.unexpected_cfgs]
 level = "allow"
